@@ -2,74 +2,45 @@
 
 **Tagline:** *Find your place. Feel at home.*
 
-EstateHub is a frontend real estate marketplace built with React, Vite, Tailwind CSS v4, React Router, Framer Motion, React Hook Form, Zod, date-fns, and Lucide React.
-
-> **Frontend Demonstration Notice:** All authentication, user accounts, property listings, wishlists, comparisons, inquiries, and role-based permissions run locally in the browser using `localStorage` and `sessionStorage`. No backend, database, or external authentication service is connected; this setup is for local UI/UX demonstration only and is **not** production-secure.
+EstateHub is a real estate marketplace built with React, Vite, Tailwind CSS v4, React Router, Framer Motion, React Hook Form, Zod, date-fns, Lucide React, **Google Identity Services (GIS)**, and **Vercel Serverless Functions** (`google-auth-library`).
 
 ---
 
-## Design System
+## Architecture & Security
 
-- **Theme:** Architectural Editorial
-- **Palette:**
-  - Warm White: `#F5F3EE`
-  - Beige: `#DED8CC`
-  - Charcoal: `#242522`
-  - Muted Olive: `#777B68`
-  - White: `#FFFFFF`
-- **Typography:** `Playfair Display` (Headings) & `DM Sans` (Body)
+- **Authentication:** Official **Google Identity Services** (`accounts.google.com/gsi/client`) in the browser paired with server-side ID token verification in `api/auth/google.js` via `google-auth-library` (`OAuth2Client.verifyIdToken`).
+- **Sessions:** HMAC-SHA256 signed **`HttpOnly; SameSite=Lax`** cookies (`Secure` in production) managed by `api/_lib/session.js`, restored via `GET /api/auth/session` and cleared via `POST /api/auth/logout`.
+- **Roles:**
+  - Public registration allows **Buyer** or **Seller** only.
+  - **Admin** access is assigned exclusively on the server via the `ADMIN_EMAILS` environment variable and enforced on `GET /api/admin/overview`.
+- **LocalStorage & SessionStorage:** Used strictly for non-sensitive marketplace data (wishlists, up to 3-property comparison, property listings, inquiries, recently viewed properties, and listing form drafts). No Google ID tokens, passwords, or session secrets are stored in browser storage.
 
----
-
-## Implemented Features
-
-### Milestone 1 — UI/UX & Public Marketplace Foundation
-- **Design Tokens & Layout Shell:** Tailwind v4 `@theme` tokens (`src/index.css`), `Logo`, `Button`, responsive `Navbar`, `Footer` (with sample Indian contact details), and `MainLayout`.
-- **Homepage (`/`):** Hero showcase, functional property search panel (navigating to `/properties` with URL query parameters), Featured Properties, Explore by Property Type, Why Choose EstateHub, How It Works, Editorial Lifestyle section, and Owner CTA.
-- **Properties Listing (`/properties`):** Search bar, Buy/Rent selector, location/type/price/bedroom filters, collapsible Advanced Filters, URL query-parameter sync, sorting (`Newest`, `Price: Low to High`, `Price: High to Low`), and Grid/List view toggle powered by reusable `PropertyCard`.
-- **Property Detail (`/properties/:id`):** Image gallery with clickable thumbnails, INR (`₹`) pricing, specifications, amenities, neighbourhood highlights, Similar Properties, wishlist & compare toggles, and validated Request Information form.
-- **Public Pages:** `/services`, `/how-it-works`, `/about`, `/contact`, `/compare`, and `*` (`NotFoundPage`).
-
-### Milestone 2 — Frontend Authentication, Profiles & Protected Routes
-- **Storage & Seed Data:** `src/services/storageService.js` (`localStorage` / `sessionStorage` helpers) and `src/data/seedData.js`.
-- **AuthContext (`src/context/AuthContext.jsx`):** Persistent login across page refreshes, registration restricted to **Buyer** or **Seller** (Admin cannot be registered publicly), profile editing, password updates, and `sessionStorage`-backed demo password reset flow.
-- **Auth & Profile Pages:** `/login` (with one-click demo quick-fill), `/register`, `/forgot-password`, and `/profile` (protected).
-- **Protected Role Routing & Global Feedback:** `ProtectedRoute` guarding `/profile`, `/buyer/dashboard`, `/seller/dashboard`, `/seller/properties/new`, `/seller/properties/edit/:id`, and `/admin/dashboard`; role-aware `Navbar`; `ToastContext` and `ConfirmDialog`.
-
-### Milestone 3 — Complete Buyer, Seller & Admin Marketplace
-- **MarketplaceContext (`src/context/MarketplaceContext.jsx`):** Centralized `localStorage` & `sessionStorage` state for properties, user-scoped wishlists, property comparison (up to 3), inquiries, and recently viewed properties. Only `approved` and `available` listings appear publicly.
-- **Property Comparison (`/compare` & `CompareBar`):** Side-by-side comparison of up to 3 properties including price, INR/sq ft rate, dimensions, and specifications.
-- **Buyer Dashboard (`/buyer/dashboard`):** KPI summary, Saved Wishlist, Submitted Inquiries with live seller status updates, Recently Viewed (`sessionStorage`), and profile/compare shortcuts.
-- **Seller Dashboard (`/seller/dashboard`, `/seller/properties/new`, `/seller/properties/edit/:id`):** Add/edit/delete listings, local browser image uploads + curated presets, `sessionStorage` draft persistence, card preview, availability toggles (`available`, `inactive`, `sold`, `rented`), and Buyer Inquiries inbox with status updates.
-- **Admin Dashboard (`/admin/dashboard`):** Overview KPIs, City & Marketplace Mix charts, Pending Approvals (approve/reject/inspect), All Properties management (search, filters, featured toggle, availability/approval updates, delete), Users management, and Inquiries overview.
-
-### Milestone 4 — Final QA, UI/UX Transformation & Visual Storytelling
-- **Performance & Code Splitting:** All 17 routes lazy-loaded with `React.lazy` + `Suspense` (`PageLoader.jsx`) and `ScrollToTop.jsx` with client-side route titles and meta descriptions.
-- **SEO & Accessibility:** EstateHub monogram SVG favicon (`public/favicon.svg`), Open Graph metadata (`index.html`), skip-to-main-content link, `:focus-visible` outlines, `Escape` key dialog dismissal, and `<MotionConfig reducedMotion="user">`.
-- **Advanced Animations & Storytelling:** Scroll progress bar, parallax backgrounds, scroll-linked zoom, `clip-path` reveals, animated counters (`MotionPrimitives.jsx`), draggable/swipeable horizontal galleries (`HorizontalGallery.jsx`), sticky Buyer Journey (`HowItWorksPage`), asymmetric collage (`AboutPage`), and redesigned `LoginPage` with architectural visual showcase.
+> **Note on Persistence Without a Database:** User authentication sessions and profile updates are stored in signed `HttpOnly` cookies, while marketplace listings/inquiries/wishlists use browser `localStorage`. For multi-user shared database persistence across devices in production, a lightweight database (e.g., PostgreSQL / Neon / Turso) can be connected behind the `/api/*` layer.
 
 ---
 
-## Demo Accounts (Local Testing)
+## Environment Variables (`.env.example`)
 
-| Role | Email | Password |
+| Variable | Scope | Description |
 | :--- | :--- | :--- |
-| **Buyer** | `buyer@estatehub.com` | `Buyer@123` |
-| **Seller** | `seller@estatehub.com` | `Seller@123` |
-| **Admin** | `admin@estatehub.com` | `Admin@123` |
+| `VITE_GOOGLE_CLIENT_ID` | Frontend (Public) | Google OAuth 2.0 Web Client ID |
+| `GOOGLE_CLIENT_ID` | Backend (Serverless) | Same Google OAuth 2.0 Web Client ID for token verification |
+| `SESSION_SECRET` | Backend (Secret) | Long random secret used to sign `HttpOnly` cookies |
+| `ADMIN_EMAILS` | Backend (Serverless) | Comma-separated Google emails granted Admin role |
 
 ---
 
-## Local Development
+## Local Development & Vercel Deployment
 
-```bash
-npm install
-npm run dev
-```
-
-### Verification Scripts
-
-```bash
-npm run lint
-npm run build
-```
+1. Copy `.env.example` to `.env` (never commit `.env`) and fill in your values.
+2. In **Google Cloud Console → APIs & Services → Credentials**, create an **OAuth 2.0 Client ID (Web application)** and add both `http://localhost:5173` (or `http://localhost:3000` for `vercel dev`) and your Vercel production URL under **Authorized JavaScript origins**.
+3. Run locally with Vercel CLI (so `/api/*` serverless routes run alongside Vite):
+   ```bash
+   npm install
+   npx vercel dev
+   ```
+4. Verify lint & production build:
+   ```bash
+   npm run lint
+   npm run build
+   ```

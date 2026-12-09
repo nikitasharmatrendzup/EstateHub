@@ -1,11 +1,16 @@
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { ShieldAlert } from 'lucide-react'
 import Button from '../components/common/Button'
+import PageLoader from '../components/common/PageLoader'
 import { getDashboardPath, useAuth } from '../context/AuthContext'
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
-  const { currentUser, isAuthenticated } = useAuth()
+  const { currentUser, isAuthenticated, isLoading } = useAuth()
   const location = useLocation()
+
+  if (isLoading) {
+    return <PageLoader />
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />
@@ -14,7 +19,7 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
   if (allowedRoles && !allowedRoles.includes(currentUser.role)) {
     return (
       <section className="mx-auto flex max-w-2xl flex-col items-center justify-center px-6 py-24 text-center">
-        <div className="inline-flex h-14 w-14 items-center justify-center border border-beige bg-white text-muted-olive">
+        <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-beige bg-white text-muted-olive">
           <ShieldAlert size={24} />
         </div>
         <h1 className="mt-6 font-serif text-3xl font-semibold text-charcoal sm:text-4xl">
@@ -33,12 +38,12 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-4">
           <Link to={getDashboardPath(currentUser.role)}>
-            <Button variant="primary" size="medium" className="cursor-pointer">
+            <Button variant="primary" size="medium">
               Go to My Dashboard
             </Button>
           </Link>
           <Link to="/">
-            <Button variant="secondary" size="medium" className="cursor-pointer">
+            <Button variant="secondary" size="medium">
               Back to Homepage
             </Button>
           </Link>

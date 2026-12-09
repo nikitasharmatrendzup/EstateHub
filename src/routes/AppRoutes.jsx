@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import MainLayout from '../components/layout/MainLayout'
 import PageLoader from '../components/common/PageLoader'
 import ScrollToTop from '../components/common/ScrollToTop'
@@ -17,7 +17,6 @@ const NotFoundPage = lazy(() => import('../pages/public/NotFoundPage'))
 
 const LoginPage = lazy(() => import('../pages/auth/LoginPage'))
 const RegisterPage = lazy(() => import('../pages/auth/RegisterPage'))
-const ForgotPasswordPage = lazy(() => import('../pages/auth/ForgotPasswordPage'))
 
 const ProfilePage = lazy(() => import('../pages/common/ProfilePage'))
 const BuyerDashboardPage = lazy(() => import('../pages/buyer/BuyerDashboardPage'))
@@ -44,7 +43,7 @@ const AppRoutes = () => {
             {/* Authentication */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
 
             {/* Protected User & Role Routes */}
             <Route

@@ -1,53 +1,25 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 import { SEED_USERS } from '../data/seedData'
 import {
   getLocalItem,
-  getSessionItem,
   removeLocalItem,
   removeSessionItem,
   setLocalItem,
-  setSessionItem,
 } from '../services/storageService'
 
-const USERS_KEY = 'estatehub_users'
-const SESSION_KEY = 'estatehub_session'
-const RESET_KEY = 'estatehub_password_reset'
+const DIRECTORY_KEY = 'estatehub_directory_users'
+const LEGACY_USERS_KEY = 'estatehub_users'
+const LEGACY_SESSION_KEY = 'estatehub_session'
+const LEGACY_RESET_KEY = 'estatehub_password_reset'
 
 const AuthContext = createContext(null)
-
-const sanitizeUser = (user) => {
-  if (!user) return null
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    phone: user.phone || '',
-    city: user.city || '',
-    bio: user.bio || '',
-    createdAt: user.createdAt,
-  }
-}
-
-const initializeUsers = () => {
-  const stored = getLocalItem(USERS_KEY, null)
-  if (Array.isArray(stored) && stored.length > 0) {
-    return stored
-  }
-  setLocalItem(USERS_KEY, SEED_USERS)
-  return SEED_USERS
-}
-
-const initializeSessionUser = (users) => {
-  const session = getLocalItem(SESSION_KEY, null)
-  if (!session?.id) return null
-  const found = users.find((u) => u.id === session.id)
-  if (!found) {
-    removeLocalItem(SESSION_KEY)
-    return null
-  }
-  return sanitizeUser(found)
-}
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const getDashboardPath = (role) => {
@@ -56,228 +28,189 @@ export const getDashboardPath = (role) => {
   return '/buyer/dashboard'
 }
 
-export const AuthProvider = ({ children }) => {
-  const [users, setUsers] = useState(() => initializeUsers())
-  const [currentUser, setCurrentUser] = useState(() =>
-    initializeSessionUser(initializeUsers()),
-  )
+const initDirectory = () => {
+  const stored = getLocalItem(DIRECTORY_KEY, null)
+  if (Array.isArray(stored) && stored.length > 0) {
+    return stored
+  }
+  setLocalItem(DIRECTORY_KEY, SEED_USERS)
+  return SEED_USERS
+}
 
-  const persistUsers = useCallback((nextUsers) => {
-    setUsers(nextUsers)
-    setLocalItem(USERS_KEY, nextUsers)
+export const AuthProvider = ({ children }) => {
+  const [currentUser, setCurrentUser] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [users, setUsers] = useState(() => initDirectory())
+
+  const upsertDirectoryUser = useCallback((user) => {
+    if (!user?.id) return
+    setUsers((prev) => {
+      const exists = prev.some((u) => u.id === user.id || u.email === user.email)
+      const entry = {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        city: user.city || '',
+        createdAt: user.createdAt || new Date().toISOString(),
+      }
+      const next = exists
+        ? prev.map((u) =>
+            u.id === user.id || u.email === user.email ? { ...u, ...entry } : u,
+          )
+        : [entry, ...prev]
+      setLocalItem(DIRECTORY_KEY, next)
+      return next
+    })
   }, [])
 
-  const login = useCallback(
-    (email, password) => {
-      const normalizedEmail = email.trim().toLowerCase()
-      const matched = users.find(
-        (u) => u.email.toLowerCase() === normalizedEmail && u.password === password,
-      )
+  // Clean up legacy insecure auth/session keys and restore HttpOnly cookie session
+  useEffect(() => {
+    removeLocalItem(LEGACY_USERS_KEY)
+    removeLocalItem(LEGACY_SESSION_KEY)
+    removeSessionItem(LEGACY_RESET_KEY)
 
-      if (!matched) {
-        return { ok: false, error: 'Invalid email address or password.' }
+    let active = true
+    const restoreSession = async () => {
+      try {
+        const res = await fetch('/api/auth/session', {
+          method: 'GET',
+          credentials: 'include',
+        })
+        if (!res.ok) {
+          if (active) setCurrentUser(null)
+          return
+        }
+        const data = await res.json()
+        if (active) {
+          setCurrentUser(data?.user || null)
+          if (data?.user) {
+            upsertDirectoryUser(data.user)
+          }
+        }
+      } catch {
+        if (active) setCurrentUser(null)
+      } finally {
+        if (active) setIsLoading(false)
       }
+    }
 
-      const safeUser = sanitizeUser(matched)
-      setCurrentUser(safeUser)
-      setLocalItem(SESSION_KEY, { id: matched.id, role: matched.role })
-      return { ok: true, user: safeUser }
-    },
-    [users],
-  )
+    restoreSession()
+    return () => {
+      active = false
+    }
+  }, [upsertDirectoryUser])
 
-  const register = useCallback(
-    ({ name, email, password, phone, city, role }) => {
-      // Public registration is strictly restricted to buyer or seller
-      const safeRole = role === 'seller' ? 'seller' : 'buyer'
-      const normalizedEmail = email.trim().toLowerCase()
+  const signInWithGoogle = useCallback(
+    async ({ credential, mode = 'login', requestedRole = 'buyer' }) => {
+      try {
+        const res = await fetch('/api/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ credential, mode, requestedRole }),
+        })
 
-      const duplicate = users.some(
-        (u) => u.email.toLowerCase() === normalizedEmail,
-      )
-      if (duplicate) {
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok || !data?.user) {
+          return {
+            ok: false,
+            error: data?.error || 'Google authentication failed.',
+          }
+        }
+
+        setCurrentUser(data.user)
+        upsertDirectoryUser(data.user)
+        return { ok: true, user: data.user }
+      } catch {
         return {
           ok: false,
-          error: 'An account with this email address already exists.',
+          error:
+            'Unable to reach authentication server. In local development, run with `vercel dev` or test on your Vercel deployment.',
         }
       }
-
-      const newUser = {
-        id: `user-${safeRole}-${Date.now()}`,
-        name: name.trim(),
-        email: normalizedEmail,
-        password,
-        role: safeRole,
-        phone: phone.trim(),
-        city: city.trim(),
-        bio: '',
-        createdAt: new Date().toISOString(),
-      }
-
-      const nextUsers = [...users, newUser]
-      persistUsers(nextUsers)
-
-      const safeUser = sanitizeUser(newUser)
-      setCurrentUser(safeUser)
-      setLocalItem(SESSION_KEY, { id: newUser.id, role: newUser.role })
-      return { ok: true, user: safeUser }
     },
-    [users, persistUsers],
+    [upsertDirectoryUser],
   )
 
-  const logout = useCallback(() => {
-    setCurrentUser(null)
-    removeLocalItem(SESSION_KEY)
+  const logout = useCallback(async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      })
+    } finally {
+      setCurrentUser(null)
+    }
   }, [])
+
+  const updateProfile = useCallback(
+    async (updates) => {
+      if (!currentUser) {
+        return { ok: false, error: 'No active session found.' }
+      }
+
+      try {
+        const res = await fetch('/api/auth/profile', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(updates),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok || !data?.user) {
+          return {
+            ok: false,
+            error: data?.error || 'Could not update profile.',
+          }
+        }
+        setCurrentUser(data.user)
+        upsertDirectoryUser(data.user)
+        return { ok: true, user: data.user }
+      } catch {
+        return {
+          ok: false,
+          error: 'Unable to reach server to save profile.',
+        }
+      }
+    },
+    [currentUser, upsertDirectoryUser],
+  )
 
   const deleteUser = useCallback(
     (userId) => {
       const target = users.find((u) => u.id === userId)
       if (!target) return { ok: false, error: 'User not found.' }
       if (target.role === 'admin') {
-        return { ok: false, error: 'Admin accounts cannot be deleted.' }
+        return { ok: false, error: 'Admin accounts cannot be removed.' }
       }
-      const nextUsers = users.filter((u) => u.id !== userId)
-      persistUsers(nextUsers)
+      const next = users.filter((u) => u.id !== userId)
+      setUsers(next)
+      setLocalItem(DIRECTORY_KEY, next)
       return { ok: true }
-    },
-    [users, persistUsers],
-  )
-
-  const updateProfile = useCallback(
-    (updates) => {
-      if (!currentUser) {
-        return { ok: false, error: 'No active session found.' }
-      }
-
-      const nextUsers = users.map((u) =>
-        u.id === currentUser.id
-          ? {
-              ...u,
-              name: updates.name?.trim() ?? u.name,
-              phone: updates.phone?.trim() ?? u.phone,
-              city: updates.city?.trim() ?? u.city,
-              bio: updates.bio?.trim() ?? u.bio,
-            }
-          : u,
-      )
-
-      persistUsers(nextUsers)
-      const updated = nextUsers.find((u) => u.id === currentUser.id)
-      const safeUser = sanitizeUser(updated)
-      setCurrentUser(safeUser)
-      return { ok: true, user: safeUser }
-    },
-    [currentUser, users, persistUsers],
-  )
-
-  const changePassword = useCallback(
-    ({ currentPassword, newPassword }) => {
-      if (!currentUser) {
-        return { ok: false, error: 'No active session found.' }
-      }
-
-      const existing = users.find((u) => u.id === currentUser.id)
-      if (!existing || existing.password !== currentPassword) {
-        return { ok: false, error: 'Current password is incorrect.' }
-      }
-
-      const nextUsers = users.map((u) =>
-        u.id === currentUser.id ? { ...u, password: newPassword } : u,
-      )
-      persistUsers(nextUsers)
-      return { ok: true }
-    },
-    [currentUser, users, persistUsers],
-  )
-
-  const requestPasswordReset = useCallback(
-    (email) => {
-      const normalizedEmail = email.trim().toLowerCase()
-      const matched = users.find(
-        (u) => u.email.toLowerCase() === normalizedEmail,
-      )
-
-      if (!matched) {
-        return {
-          ok: false,
-          error: 'No account found with that email address.',
-        }
-      }
-
-      const demoCode = String(Math.floor(100000 + Math.random() * 900000))
-      setSessionItem(RESET_KEY, {
-        email: normalizedEmail,
-        code: demoCode,
-        expiresAt: Date.now() + 15 * 60 * 1000,
-      })
-
-      return { ok: true, demoCode, email: normalizedEmail }
     },
     [users],
-  )
-
-  const resetPasswordWithCode = useCallback(
-    ({ email, code, newPassword }) => {
-      const normalizedEmail = email.trim().toLowerCase()
-      const stored = getSessionItem(RESET_KEY, null)
-
-      if (!stored || stored.email !== normalizedEmail) {
-        return {
-          ok: false,
-          error: 'Reset session not found. Please request a new code.',
-        }
-      }
-
-      if (Date.now() > stored.expiresAt) {
-        removeSessionItem(RESET_KEY)
-        return {
-          ok: false,
-          error: 'Reset code expired. Please request a new code.',
-        }
-      }
-
-      if (stored.code !== code.trim()) {
-        return { ok: false, error: 'Invalid verification code.' }
-      }
-
-      const nextUsers = users.map((u) =>
-        u.email.toLowerCase() === normalizedEmail
-          ? { ...u, password: newPassword }
-          : u,
-      )
-      persistUsers(nextUsers)
-      removeSessionItem(RESET_KEY)
-      return { ok: true }
-    },
-    [users, persistUsers],
   )
 
   const value = useMemo(
     () => ({
       currentUser,
-      users: users.map(sanitizeUser),
+      users,
+      isLoading,
       isAuthenticated: Boolean(currentUser),
-      login,
-      register,
+      signInWithGoogle,
       logout,
-      deleteUser,
       updateProfile,
-      changePassword,
-      requestPasswordReset,
-      resetPasswordWithCode,
+      deleteUser,
     }),
     [
       currentUser,
       users,
-      login,
-      register,
+      isLoading,
+      signInWithGoogle,
       logout,
-      deleteUser,
       updateProfile,
-      changePassword,
-      requestPasswordReset,
-      resetPasswordWithCode,
+      deleteUser,
     ],
   )
 

@@ -68,8 +68,8 @@ const Navbar = () => {
     setUserMenuOpen(false)
   }
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
+    await logout()
     closeAllMenus()
     toast.info('You have been signed out.')
     navigate('/')
@@ -251,9 +251,18 @@ const Navbar = () => {
                 aria-haspopup="true"
                 className="inline-flex cursor-pointer items-center gap-2.5 rounded-full border border-beige bg-white py-1.5 pr-3.5 pl-2 text-sm font-medium text-charcoal shadow-2xs transition-all hover:border-charcoal"
               >
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-charcoal text-xs font-semibold text-warm-white">
-                  {currentUser.name?.charAt(0)?.toUpperCase() || 'U'}
-                </span>
+                {currentUser.picture ? (
+                  <img
+                    src={currentUser.picture}
+                    alt={currentUser.name}
+                    referrerPolicy="no-referrer"
+                    className="h-7 w-7 rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-charcoal text-xs font-semibold text-warm-white">
+                    {currentUser.name?.charAt(0)?.toUpperCase() || 'U'}
+                  </span>
+                )}
                 <span className="max-w-28 truncate">{currentUser.name}</span>
                 <span className="rounded-full bg-warm-white px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-olive">
                   {currentUser.role}

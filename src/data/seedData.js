@@ -1,62 +1,30 @@
 import { PROPERTIES } from './properties'
 
-// Frontend-only demonstration seed users for local browser testing.
-// Passwords stored in LocalStorage are for UI demo purposes only and are NOT production-secure.
-
+// Non-sensitive directory seed records for marketplace display (no passwords or auth secrets).
 export const SEED_USERS = [
   {
     id: 'user-buyer-01',
     name: 'Aarav Mehta',
     email: 'buyer@estatehub.com',
-    password: 'Buyer@123',
     role: 'buyer',
-    phone: '+91 98110 22334',
     city: 'New Delhi',
-    bio: 'Looking for an architecturally distinctive family residence in South Delhi or Gurgaon.',
     createdAt: '2026-10-15T09:30:00.000Z',
   },
   {
     id: 'user-seller-01',
     name: 'Kavya Kapoor',
     email: 'seller@estatehub.com',
-    password: 'Seller@123',
     role: 'seller',
-    phone: '+91 98201 44556',
     city: 'Mumbai',
-    bio: 'Residential property owner and boutique architectural developer.',
     createdAt: '2026-09-22T11:15:00.000Z',
   },
   {
     id: 'user-admin-01',
     name: 'EstateHub Admin',
     email: 'admin@estatehub.com',
-    password: 'Admin@123',
     role: 'admin',
-    phone: '+91 98765 43210',
     city: 'New Delhi',
-    bio: 'Marketplace curator managing listing approvals and user support.',
     createdAt: '2026-09-01T08:00:00.000Z',
-  },
-]
-
-export const DEMO_CREDENTIALS = [
-  {
-    label: 'Demo Buyer',
-    role: 'buyer',
-    email: 'buyer@estatehub.com',
-    password: 'Buyer@123',
-  },
-  {
-    label: 'Demo Seller',
-    role: 'seller',
-    email: 'seller@estatehub.com',
-    password: 'Seller@123',
-  },
-  {
-    label: 'Demo Admin',
-    role: 'admin',
-    email: 'admin@estatehub.com',
-    password: 'Admin@123',
   },
 ]
 
